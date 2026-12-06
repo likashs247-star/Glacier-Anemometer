@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glacier Anemometer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:linear-gradient(#14283b,#0c1725);color:#f4f8ff;font-family:system-ui,Arial;display:flex;justify-content:center}
+main{width:min(100%,760px)}h1{font-size:clamp(25px,5vw,36px);margin:4px 0}.sub{color:#b7c8d9;margin:0 0 14px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.pill{background:#20364a;border:1px solid #3a5870;padding:9px 13px;border-radius:12px;font-weight:700}
+.panel{background:#1b3042;border:1px solid #38566e;border-radius:18px;padding:14px}
+canvas{width:100%;display:block;border-radius:13px;background:#d5eff4}
+.towers{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+.tower{background:#263e52;border:1px solid #45657b;border-radius:13px;padding:10px;text-align:center}
+.tower h3{font-size:14px;margin:0 0 7px}.value{font-size:23px;font-weight:850;color:#a9edff}.gauge{height:9px;background:#102536;border-radius:9px;overflow:hidden;margin:8px 0}.fill{height:100%;background:#f3c96b;width:50%;transition:width .2s}
+.controls{display:flex;gap:6px}.controls button{flex:1;padding:9px 4px;font-size:18px}
+button{border:0;border-radius:10px;background:#41627a;color:white;font-weight:800;cursor:pointer}button:active{transform:scale(.97)}.start{background:#168d91;padding:13px 18px;font-size:15px}
+.help{font-size:14px;color:#c8d8e5;line-height:1.5}.bottom{display:flex;gap:9px;margin-top:12px}.bottom button{flex:1;padding:13px}
+#msg{margin-top:12px;padding:12px;border-radius:12px;background:#20364a;border:1px solid #3a5870;min-height:48px}
+@media(max-width:480px){body{padding:10px}.tower{padding:7px 5px}.tower h3{font-size:12px}.value{font-size:19px}}
+</style></head>
+<body><main>
+<h1>🏔️ Glacier Anemometer</h1><p class="sub">Tune the cup rotors. Balance the wind gauges across the icefield!</p>
+<div class="stats"><div class="pill">Level <span id="level">1</span>/2</div><div class="pill">⏱ <span id="time">60</span>s</div><div class="pill">⭐ <span id="score">0</span></div></div>
+<div class="panel">
+<canvas id="scene" width="660" height="230"></canvas>
+<div class="towers" id="towers"></div>
+</div>
+<p class="help"><b>How to play:</b> Each tower has a rotor and a wind-speed gauge. Tap ◀ or ▶ to adjust its rotor. Bring every gauge into the green zone (40–60). Gusts can change the readings, so keep checking all three towers!</p>
+<div class="bottom"><button class="start" id="start">Start / Restart</button><button id="next" style="display:none">Next level →</button></div>
+<div id="msg">Press Start / Restart to begin balancing the three towers.</div>
+</main>
+<script>
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+let level=1,score=0,values=[24,76,42],angles=[0,0,0],time=60,active=false,interval=null,gust=null;
+const $=id=>document.getElementById(id);
+function scene(){
+ctx.clearRect(0,0,660,230);let sky=ctx.createLinearGradient(0,0,0,230);sky.addColorStop(0,'#bdeaf2');sky.addColorStop(1,'#edf8f4');ctx.fillStyle=sky;ctx.fillRect(0,0,660,230);
+ctx.fillStyle='#a9d4dd';ctx.beginPath();ctx.moveTo(0,155);ctx.lineTo(95,55);ctx.lineTo(180,150);ctx.lineTo(290,38);ctx.lineTo(405,155);ctx.lineTo(520,65);ctx.lineTo(660,160);ctx.lineTo(660,230);ctx.lineTo(0,230);ctx.fill();
+ctx.fillStyle='#f8ffff';ctx.beginPath();ctx.moveTo(95,55);ctx.lineTo(65,87);ctx.lineTo(96,78);ctx.lineTo(116,95);ctx.fill();ctx.beginPath();ctx.moveTo(290,38);ctx.lineTo(255,78);ctx.lineTo(291,66);ctx.lineTo(323,90);ctx.fill();
+for(let i=0;i<3;i++){let x=110+i*220;ctx.fillStyle='#526d7b';ctx.fillRect(x-5,110,10,80);ctx.fillStyle='#e9f6f8';ctx.fillRect(x-22,108,44,7);
+ctx.save();ctx.translate(x,103);ctx.rotate(angles[i]*Math.PI/180);ctx.strokeStyle='#267b9b';ctx.lineWidth=5;ctx.lineCap='round';for(let a=0;a<3;a++){ctx.rotate(Math.PI*2/3);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-30);ctx.stroke();ctx.beginPath();ctx.arc(0,-30,6,0,Math.PI*2);ctx.fillStyle='#267b9b';ctx.fill()}ctx.restore();
+ctx.fillStyle='#24495c';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText('TOWER '+(i+1),x,211)}
+}
+function renderTowers(){ $('towers').innerHTML=values.map((v,i)=>`<div class="tower"><h3>Wind tower ${i+1}</h3><div class="value">${Math.round(v)}%</div><div class="gauge"><div class="fill" style="width:${Math.max(0,Math.min(100,v))}%;background:${v>=40&&v<=60?'#65d99a':'#f3c96b'}"></div></div><div class="controls"><button aria-label="Rotate left" onclick="adjust(${i},-1)">◀</button><button aria-label="Rotate right" onclick="adjust(${i},1)">▶</button></div></div>`).join('');}
+function draw(){scene();renderTowers();$('time').textContent=time;$('score').textContent=score;$('level').textContent=level}
+window.adjust=(i,dir)=>{if(!active)return;angles[i]=(angles[i]+dir*15+360)%360;values[i]=Math.max(0,Math.min(100,values[i]+dir*(level===1?5:7)));draw();checkWin()};
+function checkWin(){if(values.every(v=>v>=40&&v<=60)){active=false;clearInterval(interval);clearInterval(gust);score+=level*100;$('score').textContent=score;$('msg').textContent='🎉 Perfect balance! All three wind gauges are in the green zone.';if(level===1)$('next').style.display='block';else $('msg').textContent+=' You completed Glacier Anemometer! 🏆';}}
+function start(){clearInterval(interval);clearInterval(gust);values=level===1?[24,76,42]:[15,83,31];angles=[0,0,0];time=level===1?60:50;active=true;$('next').style.display='none';$('msg').textContent='Adjust each rotor until all three gauges are between 40% and 60%.';draw();interval=setInterval(()=>{if(!active)return;time--;draw();if(time<=0){active=false;clearInterval(interval);clearInterval(gust);$('msg').textContent='⏰ Time is up! Restart and try to balance the towers.'}},1000);gust=setInterval(()=>{if(!active)return;let i=Math.floor(Math.random()*3),shift=(Math.random()>.5?1:-1)*(level===1?4:7);values[i]=Math.max(0,Math.min(100,values[i]+shift));$('msg').textContent='💨 A wind gust changed Tower '+(i+1)+'! Rebalance the gauges.';draw();checkWin()},level===1?5000:3500)}
+$('start').onclick=()=>{level=1;score=0;start()};$('next').onclick=()=>{level=2;start()};draw();
+</script></body></html>
